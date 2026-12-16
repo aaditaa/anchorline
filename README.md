@@ -2,6 +2,12 @@
 
 Anchorline runs a five-day pilot (14–18 Dec 2026) of a system that reads company news and filings, decides whether a specific event justifies a trade, and trades a **$100,000 Alpaca paper account** without anyone at a keyboard. Prices are real; the money is not. Every position is tied to one identified news item, held at most three trading days, and explained in writing with the headline and URL. A quiet day with no trades is a valid, reported outcome. The committee can change the rules by email mid-pilot; the system replies in-thread with a before/after table and follows the new rule from that moment. A dashboard shows every decision's evidence, and a daily email report goes to the operator.
 
+## Live links
+
+- Dashboard: https://anchorline-dashboard-nu.vercel.app (desk: `/desk`, overview: `/overview`, one private link per family: `/family/<token>`)
+- Engine health: https://engine-production-22c2d5b5.up.railway.app/health
+- Code: https://github.com/aaditaa/anchorline
+
 ## Architecture
 
 ```
