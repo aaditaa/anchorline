@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     neon_monthly_usd: float = 0.0
 
     inception_equity: float = 100_000.0
+    # true (default): IMAP only ever opens unread mail FROM the operator address; all other mail stays unread and untouched.
+    # false: read the whole inbox (use only for a mailbox dedicated to this engine) so strangers' directives get logged.
+    inbox_operator_only: bool = True
     ack_non_operator_mail: bool = True  # set false if the mailbox is shared with other mail: then strangers get no auto-reply at all
     allow_unauthenticated_operator_mail: bool = True  # reject only on explicit dkim/spf FAIL; see DECISIONS
 

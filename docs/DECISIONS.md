@@ -75,3 +75,8 @@ Selection: `LLM_PROVIDER=auto` prefers Anthropic if its key is set, else Gemini.
 (classification; $0.30/$2.50), read from Google's model and price pages on 16 Dec 2026. If Gemini rejects the
 response-schema field the adapter retries once in plain JSON mode with the schema in the prompt. Gemini's constrained output is looser than a forced Anthropic tool
 call, so every returned field still passes the same Python validators. Tested against a mocked HTTP transport only.
+
+**D-21 The inbox is read for operator mail only (default).** On 16 Dec a school account was used as the engine mailbox
+and the first two polls read 100 personal messages (marked read, stored in Postgres; no replies went out because SMTP
+is blocked). `INBOX_OPERATOR_ONLY=true` now restricts the IMAP search to unread mail from the operator address. This
+departs from "log every other sender": set it to false only for a mailbox dedicated to the engine.

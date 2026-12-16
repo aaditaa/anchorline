@@ -323,3 +323,29 @@ def test_relay_send_posts_https_and_reports_refusals(monkeypatch):
     with pytest.raises(ConnectionError, match="non-JSON"):
         SmtpImapMailer().send("a@b.c", "s", "t")
     reset_settings_cache()
+
+
+@pytest.mark.parametrize("operator_only,expected", [("true", ("UNSEEN", "FROM", '"squad_1@pg27.mesaschool.co"')), ("false", ("UNSEEN",))])
+def test_imap_only_searches_operator_mail_by_default(monkeypatch, operator_only, expected):
+    import imaplib
+    from engine.adapters.mailer import SmtpImapMailer
+    from engine.config import reset_settings_cache
+
+    monkeypatch.setenv("SMTP_USER", "me@gmail.com"); monkeypatch.setenv("SMTP_PASS", "x")
+    monkeypatch.setenv("INBOX_OPERATOR_ONLY", operator_only)
+    reset_settings_cache()
+    seen = {}
+
+    class FakeIMAP:
+        def __init__(self, *a, **k): pass
+        def login(self, *a): pass
+        def select(self, *a): pass
+        def search(self, charset, *criteria):
+            seen["criteria"] = criteria
+            return "OK", [b""]
+        def fetch(self, *a): raise AssertionError("nothing to fetch")
+        def logout(self): pass
+
+    monkeypatch.setattr(imaplib, "IMAP4_SSL", FakeIMAP)
+    assert SmtpImapMailer().fetch_unseen() == [] and seen["criteria"] == expected
+    reset_settings_cache()

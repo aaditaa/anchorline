@@ -110,7 +110,11 @@ class SmtpImapMailer:
         try:
             imap.login(self.s.smtp_user, self.s.smtp_pass)
             imap.select("INBOX")
-            typ, data = imap.search(None, "UNSEEN")
+            criteria = ["UNSEEN"]
+            if self.s.inbox_operator_only:
+                addr = self.s.operator_email.replace('"', "")
+                criteria += ["FROM", f'"{addr}"']
+            typ, data = imap.search(None, *criteria)
             for num in (data[0].split() if typ == "OK" and data and data[0] else [])[:50]:
                 typ, parts = imap.fetch(num, "(RFC822)")  # marks \Seen; emails_in.message_id dedupes anyway
                 if typ == "OK" and parts and isinstance(parts[0], tuple):
