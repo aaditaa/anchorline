@@ -102,6 +102,20 @@ def main(argv: list[str]) -> int:
                                    tool_name="probe", kind="classify")
         return "same_event" in out, str(out)
 
+    @check("IMAP login works (inbound operator mail)")
+    def _():
+        import imaplib
+        imap = imaplib.IMAP4_SSL(s.imap_host, timeout=20)
+        try:
+            imap.login(s.smtp_user, s.smtp_pass)
+            typ, _d = imap.select("INBOX", readonly=True)  # readonly: does not mark anything as read
+            return typ == "OK", f"logged in as {s.smtp_user}; INBOX opened read-only"
+        finally:
+            try:
+                imap.logout()
+            except Exception:  # noqa: BLE001
+                pass
+
     @check("A test report email is sent to the operator address")
     def _():
         from engine.adapters.mailer import get_mailer, send_logged

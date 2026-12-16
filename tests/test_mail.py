@@ -296,3 +296,30 @@ def test_no_reply_to_automated_senders_or_when_acks_disabled(mail, monkeypatch):
         h.handle(s, em("hello", frm="friend@x.example", mid="<a3@x>"))
         assert mailer.sent == [] and s.query(EmailIn).count() == 3  # disabled: still logged
     reset_settings_cache()
+
+
+def test_relay_send_posts_https_and_reports_refusals(monkeypatch):
+    import httpx
+    from engine.adapters.mailer import SmtpImapMailer
+    from engine.config import reset_settings_cache
+
+    monkeypatch.setenv("SMTP_USER", "me@gmail.com"); monkeypatch.setenv("SMTP_PASS", "x")
+    monkeypatch.setenv("MAIL_RELAY_URL", "https://script.example/exec"); monkeypatch.setenv("MAIL_RELAY_SECRET", "sh")
+    reset_settings_cache()
+    seen = {}
+
+    def ok(url, json=None, **kw):
+        seen.update(url=url, body=json)
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(httpx, "post", ok)
+    mid = SmtpImapMailer().send("squad_1@pg27.mesaschool.co", "Report", "hi", "<p>hi</p>")
+    assert mid.startswith("<") and seen["body"]["secret"] == "sh" and seen["body"]["to"] == "squad_1@pg27.mesaschool.co"
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json={"ok": False, "error": "forbidden"}))
+    with pytest.raises(ConnectionError, match="forbidden"):
+        SmtpImapMailer().send("a@b.c", "s", "t")
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, text="<html>Sign in</html>"))
+    with pytest.raises(ConnectionError, match="non-JSON"):
+        SmtpImapMailer().send("a@b.c", "s", "t")
+    reset_settings_cache()

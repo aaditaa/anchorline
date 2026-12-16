@@ -82,10 +82,27 @@ class SmtpImapMailer:
         msg.set_content(text)
         if html:
             msg.add_alternative(html, subtype="html")
+        if self.s.mail_relay_url:
+            self._send_via_relay(to, subject, text, html)
+            return mid
         with smtplib.SMTP_SSL(self.s.smtp_host, self.s.smtp_port, timeout=30) as smtp:
             smtp.login(self.s.smtp_user, self.s.smtp_pass)
             smtp.send_message(msg)
         return mid
+
+    def _send_via_relay(self, to: str, subject: str, text: str, html: str | None) -> None:
+        """HTTPS relay (Google Apps Script). Threading relies on the 'Re:' subject, which Gmail groups on."""
+        import httpx
+
+        r = httpx.post(self.s.mail_relay_url, json={"secret": self.s.mail_relay_secret, "to": to, "subject": subject, "text": text, "html": html,
+                                                      "from_name": "Anchorline Pilot"}, timeout=45, follow_redirects=True)
+        try:
+            ok = r.status_code == 200 and r.json().get("ok") is True
+            detail = r.json().get("error", "") if r.status_code == 200 else f"HTTP {r.status_code}"
+        except ValueError:  # an HTML sign-in or error page instead of JSON
+            ok, detail = False, f"relay returned a non-JSON page (HTTP {r.status_code}); check the deployment's access setting"
+        if not ok:
+            raise ConnectionError(f"mail relay refused: {detail}")
 
     def fetch_unseen(self) -> list[InboundEmail]:
         out: list[InboundEmail] = []

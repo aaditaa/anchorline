@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     llm_daily_budget_usd: float = 5.0  # internal hard stop in addition to the provider-side cap
 
     # Mail
+    # Railway Trial/Hobby plans block outbound SMTP. If MAIL_RELAY_URL is set, outgoing mail goes over HTTPS to the
+    # Apps Script relay in scripts/gmail_relay.gs (sent from the same Gmail account); inbound still uses IMAP (port 993).
+    mail_relay_url: str = ""
+    mail_relay_secret: str = ""
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 465
     smtp_user: str = ""

@@ -85,3 +85,14 @@ Set `DRY_RUN=false` on Railway and redeploy. Watch the first two cycles from `/d
 ## Using an existing Gmail mailbox instead of a new one
 
 It works, but: (1) it must be Gmail with 2-Step Verification, and you use an **app password**, never the account's normal password; (2) the engine reads every UNREAD message in the INBOX and marks it read. Mail from anyone but `OPERATOR_EMAIL` is logged and ignored; automated senders (no-reply, newsletters, auto-replies) are never answered; other humans get one polite "this mailbox only takes instructions from the operator" reply per day. If you don't want even that, set `ACK_NON_OPERATOR_MAIL=false`; (3) set `SEC_CONTACT_EMAIL` to the same address (SEC requires a contact in the request header). A Gmail label/filter that skips the inbox for other mail is the cleanest way to keep your own mail out of the engine's sight.
+
+## Outgoing mail on Railway (SMTP is blocked on Trial/Hobby plans)
+
+Pre-flight on 16 Dec showed `OSError: [Errno 101] Network is unreachable` for the test email: Railway blocks outbound SMTP (ports 25/465/587) below the Pro plan. Two fixes: upgrade to Pro, or send over HTTPS through the Apps Script relay in `scripts/gmail_relay.gs` (free, sends from your own Gmail):
+
+1. script.google.com → New project → paste `scripts/gmail_relay.gs`; set `SECRET` to a long random string.
+2. Deploy → New deployment → Web app → Execute as **Me**, access **Anyone** → authorise (Google shows an "unverified app" notice for your own script: Advanced → Go to project).
+3. In Railway add `MAIL_RELAY_URL` (the web-app URL ending `/exec`) and `MAIL_RELAY_SECRET` (the same string as `SECRET`).
+4. `POST /admin/preflight` again; `/health` then shows `mail_send_via: https_relay`.
+
+The relay only mails addresses in its `ALLOWED_TO` list (the operator), so a leaked URL cannot be used to spam. Inbound mail still uses IMAP on port 993, which Railway allows (pre-flight has a check for it). Replies thread by the `Re:` subject.

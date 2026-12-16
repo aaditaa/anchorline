@@ -76,6 +76,7 @@ def health_payload() -> dict:
         "llm_configured": s.llm_configured,
         "llm_provider": s.provider,
         "mail_configured": bool(s.smtp_user and s.smtp_pass),
+        "mail_send_via": "https_relay" if s.mail_relay_url else "smtp",
     }
     try:
         with get_engine().connect() as conn:
