@@ -147,6 +147,19 @@ def admin_preflight(live_order: bool = False) -> dict:
         _PREFLIGHT_LOCK.release()
 
 
+@app.post("/admin/order-test", dependencies=[Depends(require_admin)])
+def admin_order_test() -> dict:
+    """ONE share of SPY bought and sold on the paper account. Refuses when the market is closed."""
+    from engine import preflight
+
+    if not _PREFLIGHT_LOCK.acquire(blocking=False):
+        raise HTTPException(409, "a pre-flight run is already in progress")
+    try:
+        return preflight.run_order_test()
+    finally:
+        _PREFLIGHT_LOCK.release()
+
+
 @app.post("/admin/run/{job}", dependencies=[Depends(require_admin)])
 def admin_run(job: str) -> dict:
     """Trigger a scheduled job now (pre-flight / recovery). Runs in the background."""

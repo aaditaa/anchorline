@@ -28,6 +28,53 @@ def check(name: str):
     return deco
 
 
+ORDER_TEST_NAME = "ONE real PAPER order places, fills, and closes; client_order_id replay creates no second order"
+
+
+def order_test(broker, symbol: str = "SPY", wait_s: float = 30.0, pause: float = 1.0) -> tuple[bool, str]:
+    """Buy 1 share and sell it again on the PAPER account. Sends nothing if the market is closed or the symbol is already held."""
+    from engine.adapters.types import client_order_id_for
+
+    def held() -> bool:
+        return any(p.symbol == symbol for p in broker.get_positions())
+
+    def filled(order_id: str):
+        end = time.monotonic() + wait_s
+        o = broker.get_order(order_id)
+        while not o.is_filled and time.monotonic() < end:
+            time.sleep(pause)
+            o = broker.get_order(order_id)
+        return o
+
+    if not broker.is_market_open():
+        return False, "market is closed; no order was sent"
+    if held():
+        return False, f"{symbol} is already held; no order was sent (closing would sell the real position)"
+    cid = client_order_id_for(999_000_000_000 + int(time.time()))
+    o1 = broker.submit_market_order(symbol, 1, "buy", cid)
+    o2 = broker.submit_market_order(symbol, 1, "buy", cid)
+    buy = filled(o1.id)
+    if not buy.is_filled:
+        broker.cancel_open_orders(symbol)
+    closed = broker.close_position(symbol) if held() else None
+    sell = filled(closed.id) if closed else None
+    flat = not held()
+    ok = o1.id == o2.id and buy.is_filled and sell is not None and sell.is_filled and flat
+    return ok, (f"replay returned the same order: {o1.id == o2.id}; buy {buy.status} at {buy.filled_avg_price}; "
+                f"sell {sell.status if sell else 'not sent'} at {sell.filled_avg_price if sell else None}; {symbol} position flat: {flat}")
+
+
+def run_order_test() -> dict:
+    """Used by POST /admin/order-test: only the order check, so no test email is sent again."""
+    from engine.adapters.alpaca import AlpacaBroker
+
+    try:
+        ok, detail = order_test(AlpacaBroker())  # always the real paper account, even when DRY_RUN=true
+    except Exception as e:  # noqa: BLE001
+        ok, detail = False, f"{type(e).__name__}: {e}"
+    return {"passed": ok, "checks": [{"name": ORDER_TEST_NAME, "ok": ok, "detail": detail}]}
+
+
 def main(argv: list[str]) -> int:
     results.clear()
     s = get_settings()
@@ -126,16 +173,9 @@ def main(argv: list[str]) -> int:
             return row.status == "sent", f"status {row.status} {row.error or ''}"
 
     if "--live-order" in argv:
-        @check("ONE real PAPER order places, fills, and closes; client_order_id replay creates no second order")
+        @check(ORDER_TEST_NAME)
         def _():
-            from engine.adapters.types import client_order_id_for
-            cid = client_order_id_for(999_000_000 + int(time.time()) % 1000)
-            o1 = broker.submit_market_order("SPY", 1, "buy", cid)
-            o2 = broker.submit_market_order("SPY", 1, "buy", cid)
-            time.sleep(4)
-            filled = broker.get_order(o1.id)
-            closed = broker.close_position("SPY")
-            return o1.id == o2.id and filled.status in ("filled", "accepted", "new", "pending_new"), f"entry {o1.id} == replay {o2.id}; status {filled.status}; close {closed.id if closed else None}"
+            return order_test(broker)
 
     bad = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(bad)}/{len(results)} checks passed")

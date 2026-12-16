@@ -162,6 +162,9 @@ class AlpacaBroker:
         a = self.get_account()
         return a.equity, a.cash
 
+    def is_market_open(self) -> bool:
+        return bool(self._t("get_clock", self.trading.get_clock).is_open)
+
     def get_positions(self) -> list[PositionInfo]:
         rows = self._t("get_positions", self.trading.get_all_positions)
         return [PositionInfo(r.symbol, float(r.qty), float(r.avg_entry_price), _f(r.current_price), _f(r.market_value), _f(r.unrealized_pl)) for r in rows]
