@@ -20,7 +20,7 @@ function doPost(e) {
     if (d.html) opts.htmlBody = d.html;
     // Replies go to the mailbox the engine reads, even if this script belongs to a different account.
     if (d.reply_to) opts.replyTo = String(d.reply_to);
-    GmailApp.sendEmail(to, String(d.subject || '(no subject)').slice(0, 300), String(d.text || ''), opts);
+    MailApp.sendEmail(to, String(d.subject || '(no subject)').slice(0, 300), String(d.text || ''), opts);
     return out({ ok: true });
   } catch (err) {
     return out({ ok: false, error: String(err) });
