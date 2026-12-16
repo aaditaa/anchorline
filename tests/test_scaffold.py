@@ -46,3 +46,12 @@ def test_active_ruleset_seed():
     rs = rules.get_active_ruleset(fresh=True)
     assert rs.max_position_pct == 0.10 and rs.max_hold_trading_days == 3 and rs.version == 1
     assert rs.flatten_all_by.isoformat().startswith("2026-12-18T21:00:00")  # 16:00 ET in UTC
+
+
+def test_database_url_is_cleaned_and_validated(monkeypatch):
+    import pytest as _pt
+    from engine.config import Settings
+    assert Settings(database_url=' "postgresql://u:p@h/db?sslmode=require" ').sqlalchemy_url.startswith("postgresql+psycopg://u:p@h/db")
+    assert Settings(database_url="DATABASE_URL=postgres://u:p@h/db").sqlalchemy_url == "postgresql+psycopg://u:p@h/db"
+    with _pt.raises(ValueError, match="must start with postgresql://"):
+        Settings(database_url="https://console.neon.tech/app/projects/x").sqlalchemy_url

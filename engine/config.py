@@ -95,7 +95,11 @@ class Settings(BaseSettings):
     @property
     def sqlalchemy_url(self) -> str:
         """Neon/Supabase hand out postgresql:// URLs; route them to the psycopg3 driver."""
-        url = self.database_url
+        url = self.database_url.strip().strip("'\"")
+        if url.upper().startswith("DATABASE_URL="):  # pasted with the variable name
+            url = url.split("=", 1)[1].strip().strip("'\"")
+        if not url.startswith(("sqlite", "postgres")):
+            raise ValueError(f"DATABASE_URL must start with postgresql:// (it starts with {url.split(':', 1)[0]!r}). Paste the Neon connection string.")
         if url.startswith("postgres://"):
             url = "postgresql://" + url[len("postgres://"):]
         if url.startswith("postgresql://"):
