@@ -1,9 +1,10 @@
 "use client";
+import Icon from "./Icon";
 export default function ThemeToggle() {
   return (
-    <button className="btn" aria-label="Toggle light or dark theme" onClick={() => {
-      const r = document.documentElement; const n = r.dataset.theme === "light" ? "dark" : "light";
+    <button type="button" aria-label="Toggle light or dark theme" onClick={() => {
+      const r = document.documentElement; const n = r.dataset.theme === "dark" ? "light" : "dark";
       r.dataset.theme = n; try { localStorage.setItem("al-theme", n); } catch {}
-    }}>Theme</button>
+    }}><Icon name="theme" />Theme</button>
   );
 }

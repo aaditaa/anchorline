@@ -1,6 +1,8 @@
+import Icon from "@/components/Icon";
+import PagedList from "@/components/PagedList";
 import Panel from "@/components/Panel";
 import Spark from "@/components/Spark";
-import { ago, pct, pctPlain, pnlClass, reasonLabel, usd, usdSigned, when, whenET, whenIST } from "@/lib/format";
+import { pct, pctPlain, pnlClass, reasonLabel, usd, usdSigned, when, whenET, whenIST } from "@/lib/format";
 import type { Amendment, LedgerRow, SourceRow, TradeRow } from "@/lib/data";
 
 export function Constraints({ values, trades, equity, cash }: { values: Record<string, any>; trades: TradeRow[]; equity: number | null; cash: number | null }) {
@@ -26,32 +28,46 @@ export function Constraints({ values, trades, equity, cash }: { values: Record<s
 }
 
 export function TradesPanel({ trades, error }: { trades: TradeRow[]; error: string | null }) {
+  const items = trades.map((t) => ({
+    id: t.id,
+    text: [t.symbol, t.headline, t.sourceName, t.status, reasonLabel(t.exitReason)].join(" "),
+    node: (
+      <details className="row">
+        <summary><div className="trow">
+          <b>{t.symbol}</b>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={t.headline ?? t.rationale}>{t.headline ?? t.rationale.slice(0, 90)}</span>
+          <span className="opt subtle">{when(t.openedAt)}</span>
+          <span className={`opt mono ${pnlClass(t.pnl)}`}>{t.pnl == null ? usd(t.marketValue, 0) : `${usdSigned(t.pnl, 0)} (${pct(t.pnlPct)})`}</span>
+          <span className={`state ${t.status === "open" ? "open" : "done"}`}>{t.status === "open" ? "Open" : "Closed"}</span>
+        </div></summary>
+        <Evidence t={t} />
+      </details>
+    ),
+  }));
   return (
-    <Panel id="trades" title="Trades — click one for its evidence" source="trades joined to candidates, news_items, sources and decisions. Everything shown was stored at decision time." error={error} className="wide">
-      <div className="noprint" style={{ marginBottom: 8 }}><a href="/api/export/trades">Export CSV</a></div>
-      {!trades.length ? <div className="empty">No trades yet. A quiet session is a valid outcome (R6) — see the no-trade ledger for what was considered and why it was not traded.</div> : trades.map((t) => (
-        <details className="row" key={t.id}>
-          <summary><div className="sum">
-            <b className="mono">{t.symbol}</b>
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.headline ?? t.rationale.slice(0, 90)}</span>
-            <span className={`tag ${t.status === "open" ? "amb" : ""}`}>{t.status === "open" ? "OPEN" : reasonLabel(t.exitReason)}</span>
-            <span className={`mono ${pnlClass(t.pnl)}`}>{t.pnl == null ? "open" : `${usdSigned(t.pnl)} (${pct(t.pnlPct)})`}</span>
-          </div></summary>
-          <div className="prov">
-            <div><b>1 · News</b>{t.url ? <a href={t.url} target="_blank" rel="noreferrer">{t.headline}</a> : t.headline ?? "—"} <span className="subtle">· published {t.publishedAt ? whenET(t.publishedAt) : "—"}</span></div>
-            <div><b>2 · Source</b>{t.sourceName ?? "—"} <span className="tag">{t.sourceTier ?? "?"}</span> weight at decision <span className="mono">{t.sourceWeight?.toFixed(2) ?? "—"}</span> · corroboration <span className="mono">{t.corroboration ?? "—"}</span></div>
-            <div><b>3 · Analysis</b>materiality <span className="mono">{t.materiality?.toFixed(2) ?? "—"}</span> · novelty <span className="mono">{t.novelty?.toFixed(2) ?? "—"}</span> · conviction <span className="mono">{t.conviction?.toFixed(3) ?? "—"}</span></div>
-            <div><b>Thesis</b>{t.thesis ?? "—"}</div>
-            <div><b>4 · Rule checks</b>{t.checks?.length ? t.checks.map((c) => <span key={c.name} className={`tag ${c.passed ? "ok" : "bad"}`} title={c.detail} style={{ marginRight: 4 }}>{c.passed ? "✓" : "✗"} {c.name}</span>) : "—"} <span className="subtle">under ruleset v{t.decisionRulesVersion ?? t.rulesVersion ?? "?"}</span></div>
-            <div><b>5 · Execution</b><span className="mono">{t.qty} @ {usd(t.entryPrice)}</span> opened {whenIST(t.openedAt)} {t.minutesToAct != null && <span className="subtle">({t.minutesToAct} min after publication)</span>}</div>
-            <div><b>Exit plan</b>stop <span className="mono">{usd(t.stop)}</span> · target <span className="mono">{usd(t.target)}</span> · must close by <span className="mono">{whenET(t.deadlineAt)}</span></div>
-            {t.deadlineNote && <div className="subtle"><b>Deadline note</b>{t.deadlineNote}</div>}
-            {t.closedAt && <div><b>6 · Outcome</b>closed {whenIST(t.closedAt)} @ <span className="mono">{usd(t.exitPrice)}</span> · {reasonLabel(t.exitReason)} · thesis {t.thesisPlayedOut == null ? "not yet scored" : t.thesisPlayedOut ? "played out (beat SPY by >0.5%)" : "did not play out"}</div>}
-            <div className="subtle"><b>Rationale (R7)</b>{t.rationale}</div>
-          </div>
-        </details>
-      ))}
+    <Panel id="trades" title="Trades" source="trades joined to candidates, news_items, sources and decisions. Everything shown was stored at decision time." error={error}>
+      {!trades.length ? <div className="empty">No trades yet. A quiet session is a valid outcome (R6) — see the no-trade ledger for what was considered and why it was not traded.</div> : (
+        <PagedList items={items} action={<a className="btn primary" href="/api/export/trades"><Icon name="export" />Export CSV</a>}
+          head={<div className="trow thead"><span>Symbol</span><span>News — click a row for evidence</span><span className="opt">Opened</span><span className="opt">Value / P&amp;L</span><span>Status</span></div>} />
+      )}
     </Panel>
+  );
+}
+
+function Evidence({ t }: { t: TradeRow }) {
+  return (
+    <div className="prov">
+      <div><b>1 · News</b>{t.url ? <a href={t.url} target="_blank" rel="noreferrer">{t.headline}</a> : t.headline ?? "—"} <span className="subtle">· published {t.publishedAt ? whenET(t.publishedAt) : "—"}</span></div>
+      <div><b>2 · Source</b>{t.sourceName ?? "—"} <span className="tag">{t.sourceTier ?? "?"}</span> weight at decision <span className="mono">{t.sourceWeight?.toFixed(2) ?? "—"}</span> · corroboration <span className="mono">{t.corroboration ?? "—"}</span></div>
+      <div><b>3 · Analysis</b>materiality <span className="mono">{t.materiality?.toFixed(2) ?? "—"}</span> · novelty <span className="mono">{t.novelty?.toFixed(2) ?? "—"}</span> · conviction <span className="mono">{t.conviction?.toFixed(3) ?? "—"}</span></div>
+      <div><b>Thesis</b>{t.thesis ?? "—"}</div>
+      <div><b>4 · Rule checks</b>{t.checks?.length ? t.checks.map((c) => <span key={c.name} className={`tag ${c.passed ? "ok" : "bad"}`} title={c.detail} style={{ marginRight: 4 }}>{c.passed ? "✓" : "✗"} {c.name}</span>) : "—"} <span className="subtle">under ruleset v{t.decisionRulesVersion ?? t.rulesVersion ?? "?"}</span></div>
+      <div><b>5 · Execution</b><span className="mono">{t.qty} @ {usd(t.entryPrice)}</span> opened {whenIST(t.openedAt)} {t.minutesToAct != null && <span className="subtle">({t.minutesToAct} min after publication)</span>}</div>
+      <div><b>Exit plan</b>stop <span className="mono">{usd(t.stop)}</span> · target <span className="mono">{usd(t.target)}</span> · must close by <span className="mono">{whenET(t.deadlineAt)}</span></div>
+      {t.deadlineNote && <div className="subtle"><b>Deadline note</b>{t.deadlineNote}</div>}
+      {t.closedAt && <div><b>6 · Outcome</b>closed {whenIST(t.closedAt)} @ <span className="mono">{usd(t.exitPrice)}</span> · {reasonLabel(t.exitReason)} · thesis {t.thesisPlayedOut == null ? "not yet scored" : t.thesisPlayedOut ? "played out (beat SPY by >0.5%)" : "did not play out"}</div>}
+      <div className="subtle"><b>Rationale (R7)</b>{t.rationale}</div>
+    </div>
   );
 }
 
@@ -95,4 +111,3 @@ export function AmendmentsPanel({ rows, error, version }: { rows: Amendment[]; e
     </Panel>
   );
 }
-export { ago };

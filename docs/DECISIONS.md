@@ -80,3 +80,6 @@ call, so every returned field still passes the same Python validators. Tested ag
 and the first two polls read 100 personal messages (marked read, stored in Postgres; no replies went out because SMTP
 is blocked). `INBOX_OPERATOR_ONLY=true` now restricts the IMAP search to unread mail from the operator address. This
 departs from "log every other sender": set it to false only for a mailbox dedicated to the engine.
+
+## D-22 Dashboard restyled to the owner's reference design
+The owner asked for a light, sidebar-and-gradient-card layout matching a reference image. This departs from the brief's "dark theme default" and "red and green for P&L only": light is now the default (dark stays one click away) and red also appears as a card and chart colour. P&L text is still green or red with a sign. Every figure shown still comes from the database; the reference's decorative menu items and buttons were not copied.

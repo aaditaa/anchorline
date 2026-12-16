@@ -216,6 +216,15 @@ export async function getEquitySeries(): Promise<{ t: number; equity: number }[]
   const rows = await q(`SELECT ts, equity FROM portfolio_snaps ORDER BY ts LIMIT 6000`);
   return rows.map((r) => ({ t: new Date(r.ts).getTime(), equity: Number(r.equity) }));
 }
+/** Cash over time, plus what is held right now, for the stat cards and the allocation ring. */
+export async function getBook(): Promise<{ series: { t: number; equity: number; cash: number }[]; positions: { symbol: string; value: number }[] }> {
+  const rows = await q(`SELECT ts, equity, cash, positions FROM (SELECT * FROM portfolio_snaps ORDER BY ts DESC LIMIT 500) x ORDER BY ts`);
+  const last = rows[rows.length - 1];
+  return {
+    series: rows.map((r) => ({ t: new Date(r.ts).getTime(), equity: Number(r.equity), cash: Number(r.cash) })),
+    positions: (((last?.positions as any[]) || [])).map((p) => ({ symbol: String(p.symbol), value: Math.abs(Number(p.value) || 0) })).sort((a, b) => b.value - a.value),
+  };
+}
 export async function getTradeStats() {
   const [r] = await q(`SELECT count(*) FILTER (WHERE status='closed') AS closed, count(*) FILTER (WHERE status='closed' AND pnl > 0) AS wins, max(pnl) FILTER (WHERE status='closed') AS best FROM trades`);
   const [b] = await q(`SELECT symbol, pnl, pnl_pct FROM trades WHERE status='closed' ORDER BY pnl DESC LIMIT 1`);

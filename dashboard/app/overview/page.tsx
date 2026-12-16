@@ -1,10 +1,12 @@
 import AnimatedNumber from "@/components/AnimatedNumber";
 import LiveRefresh from "@/components/LiveRefresh";
-import Spark from "@/components/Spark";
+import PortfolioChart from "@/components/PortfolioChart";
+import Sidebar from "@/components/Sidebar";
+import StatCard from "@/components/StatCard";
 import StatusPill from "@/components/StatusPill";
 import { safe } from "@/lib/db";
-import { getEquitySeries, getHeader, getTradeStats, INCEPTION, type Header } from "@/lib/data";
-import { pct, pctPlain, pnlClass, usd, usdSigned } from "@/lib/format";
+import { getCurve, getEquitySeries, getHeader, getTradeStats, INCEPTION, type Header } from "@/lib/data";
+import { pct, pctPlain, usd, usdSigned } from "@/lib/format";
 export const dynamic = "force-dynamic";
 const EMPTY: Header = { equity: null, cash: null, asOf: null, dayChange: null, dayChangePct: null, toDate: null, toDatePct: null, openPositions: 0, completed: 0, opened: 0, target: 20, halted: false, marketOpen: null, lastHeartbeat: null, rulesVersion: 0, dryRun: null, sessionsRemaining: null, requiredPerSession: null, behindPace: null };
 
@@ -18,25 +20,25 @@ function summary(h: Header, wins: number, closed: number) {
 }
 
 export default async function Overview() {
-  const [h, series, st] = await Promise.all([safe(getHeader, EMPTY), safe(getEquitySeries, []), safe(getTradeStats, { closed: 0, wins: 0, best: null as any })]);
+  const [h, series, st, curve] = await Promise.all([safe(getHeader, EMPTY), safe(getEquitySeries, []), safe(getTradeStats, { closed: 0, wins: 0, best: null as any }), safe(getCurve, { points: [], markers: [] })]);
   const H = h.data;
+  const eq = series.data.map((p) => p.equity);
   return (
-    <>
+    <div className="shell">
       <LiveRefresh everyMs={30000} />
-      <main className="wrap grid" style={{ maxWidth: 1000, minHeight: "100vh", alignContent: "center", gap: 22 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><span className="brand">ANCHORLINE CAPITAL</span><StatusPill h={H} /></div>
+      <Sidebar />
+      <main className="main">
+        <div className="head"><div><h1>Overview</h1><div className="subtle">Paper account: prices are real, the money is not. Refreshes every 30 seconds.</div></div><StatusPill h={H} /></div>
         {h.error && <div className="err">Data temporarily unavailable.</div>}
-        <div><div className="subtle">Portfolio value</div><div className="big"><AnimatedNumber value={H.equity} kind="usd0" /></div>
-          <div className={`mono ${pnlClass(H.toDate)}`} style={{ fontSize: 24 }}>{usdSigned(H.toDate, 0)} <span className="subtle">{pct(H.toDatePct)} since start</span></div></div>
-        <Spark values={series.data.map((p) => p.equity)} width={900} height={70} />
-        <div className="grid g3">
-          <div className="panel"><div className="subtle">Today</div><div className={`mono ${pnlClass(H.dayChange)}`} style={{ fontSize: 28 }}>{usdSigned(H.dayChange, 0)}</div><div className="subtle">{pct(H.dayChangePct)}</div></div>
-          <div className="panel"><div className="subtle">Trades completed</div><div className="mono" style={{ fontSize: 28 }}>{H.completed}<span className="subtle"> / {H.target} goal</span></div><div className="subtle">{st.data.closed ? `${pctPlain(st.data.wins / st.data.closed, 0)} profitable` : "none yet"}</div></div>
-          <div className="panel"><div className="subtle">Currently held</div><div className="mono" style={{ fontSize: 28 }}>{H.openPositions} <span className="subtle">position{H.openPositions === 1 ? "" : "s"}</span></div><div className="subtle">{H.cash != null && H.equity ? `${pctPlain(H.cash / H.equity, 0)} in cash` : ""}</div></div>
+        <div className="cards">
+          <StatCard tone="purple" title="Portfolio" noteTop="Since start" note={pct(H.toDatePct)} label="Current value" value={<AnimatedNumber value={H.equity} kind="usd0" />} series={eq} />
+          <StatCard tone="red" title="Trades" noteTop="Goal" note={`${H.target}`} label={st.data.closed ? `${pctPlain(st.data.wins / st.data.closed, 0)} profitable` : "Completed"} value={`${H.completed}`} />
+          <StatCard tone="blue" title="Held now" noteTop="In cash" note={H.cash != null && H.equity ? pctPlain(H.cash / H.equity, 0) : "—"} label="Positions" value={`${H.openPositions}`} />
+          <StatCard tone="orange" title="Today" noteTop="Day change" note={pct(H.dayChangePct)} label="Profit / loss" value={usdSigned(H.dayChange, 0)} />
         </div>
-        <p style={{ fontSize: 18, maxWidth: 760 }}>{summary(H, st.data.wins, st.data.closed)}</p>
-        <p className="subtle">Paper account: prices are real, the money is not. Refreshes every 30 seconds.</p>
+        <section className="panel"><p style={{ fontSize: 18, margin: 0 }}>{summary(H, st.data.wins, st.data.closed)}</p></section>
+        <section className="panel"><PortfolioChart title="Value over time" points={curve.data.points} markers={[]} start={INCEPTION} height={280} /></section>
       </main>
-    </>
+    </div>
   );
 }

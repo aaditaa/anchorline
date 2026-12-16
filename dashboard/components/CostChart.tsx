@@ -1,6 +1,6 @@
 "use client";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-const COLORS = ["var(--accent)", "var(--amber)", "var(--gain)", "var(--loss)", "var(--muted)", "#b48cf2"];
+const COLORS = ["#4a12f0", "#eb6834", "#1baf7a", "#e87ba4", "#2a78d6", "#eda100"];
 export default function CostChart({ data, kinds }: { data: Record<string, any>[]; kinds: string[] }) {
   if (!data.length) return <div className="empty">No cost recorded yet. Every model call and the prorated infrastructure line will appear here.</div>;
   return (
