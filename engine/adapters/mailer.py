@@ -95,7 +95,7 @@ class SmtpImapMailer:
         import httpx
 
         r = httpx.post(self.s.mail_relay_url, json={"secret": self.s.mail_relay_secret, "to": to, "subject": subject, "text": text, "html": html,
-                                                      "from_name": "Anchorline Pilot"}, timeout=45, follow_redirects=True)
+                                                      "from_name": "Anchorline Pilot", "reply_to": self.s.smtp_user}, timeout=45, follow_redirects=True)
         try:
             ok = r.status_code == 200 and r.json().get("ok") is True
             detail = r.json().get("error", "") if r.status_code == 200 else f"HTTP {r.status_code}"

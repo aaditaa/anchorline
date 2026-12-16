@@ -314,7 +314,7 @@ def test_relay_send_posts_https_and_reports_refusals(monkeypatch):
 
     monkeypatch.setattr(httpx, "post", ok)
     mid = SmtpImapMailer().send("squad_1@pg27.mesaschool.co", "Report", "hi", "<p>hi</p>")
-    assert mid.startswith("<") and seen["body"]["secret"] == "sh" and seen["body"]["to"] == "squad_1@pg27.mesaschool.co"
+    assert mid.startswith("<") and seen["body"]["secret"] == "sh" and seen["body"]["to"] == "squad_1@pg27.mesaschool.co" and seen["body"]["reply_to"] == "me@gmail.com"
 
     monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json={"ok": False, "error": "forbidden"}))
     with pytest.raises(ConnectionError, match="forbidden"):

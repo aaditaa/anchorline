@@ -18,6 +18,8 @@ function doPost(e) {
     if (ALLOWED_TO.length && ALLOWED_TO.indexOf(to) < 0) return out({ ok: false, error: 'recipient not allowed' });
     const opts = { name: d.from_name || 'Anchorline Pilot' };
     if (d.html) opts.htmlBody = d.html;
+    // Replies go to the mailbox the engine reads, even if this script belongs to a different account.
+    if (d.reply_to) opts.replyTo = String(d.reply_to);
     GmailApp.sendEmail(to, String(d.subject || '(no subject)').slice(0, 300), String(d.text || ''), opts);
     return out({ ok: true });
   } catch (err) {
