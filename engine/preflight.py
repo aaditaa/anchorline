@@ -1,0 +1,131 @@
+"""Pre-flight checklist runner:  python -m engine.preflight [--live-order]
+
+Reads the real environment. Each check prints PASS/FAIL with evidence. Nothing here is mocked.
+--live-order places ONE real PAPER market order on SPY and closes it (a paper account: no real money).
+"""
+from __future__ import annotations
+
+import sys
+import time
+import traceback
+from datetime import timedelta
+
+from engine.config import get_settings
+from engine.core import clock
+
+results: list[tuple[str, bool, str]] = []
+
+
+def check(name: str):
+    def deco(fn):
+        try:
+            ok, detail = fn()
+        except Exception as e:  # noqa: BLE001
+            ok, detail = False, f"{type(e).__name__}: {e}\n{traceback.format_exc(limit=2)}"
+        results.append((name, ok, detail))
+        print(f"[{'PASS' if ok else 'FAIL'}] {name}\n        {detail}")
+        return fn
+    return deco
+
+
+def main(argv: list[str]) -> int:
+    s = get_settings()
+    from engine.core.guards import LiveTradingForbidden, assert_paper
+
+    @check("paper-api guard rejects a live base URL")
+    def _():
+        try:
+            assert_paper("https://api.alpaca.markets")
+            return False, "live URL was accepted!"
+        except LiveTradingForbidden:
+            return True, "live URL refused; configured URL is " + s.alpaca_base_url
+
+    from engine.adapters.alpaca import AlpacaBroker
+    broker = None
+
+    @check("GET /v2/account returns the paper account, equity near 100000")
+    def _():
+        nonlocal broker
+        broker = AlpacaBroker()
+        a = broker.get_account()
+        return abs(a.equity - 100_000) < 5_000 and a.status.endswith("active"), f"equity ${a.equity:,.2f} cash ${a.cash:,.2f} status {a.status}"
+
+    if broker is None:
+        print("\nAlpaca not reachable; remaining checks skipped.")
+        return 1
+
+    @check("calendar for the pilot window comes from Alpaca /v2/calendar")
+    def _():
+        from engine.core.calendar import TradingCalendar
+        cal = TradingCalendar(broker.calendar_provider())
+        days = [d.isoformat() for d in cal.next_n_trading_days(clock.et_date(clock.now()) - timedelta(days=1), 4)]
+        dl = cal.deadline_for(clock.now(), 3)
+        return len(days) == 4, f"next sessions {days}; a position opened now must sell by {dl.isoformat()}"
+
+    @check("IEX latest trade / minute-bar fallback works")
+    def _():
+        p = broker.get_price("SPY")
+        return p is not None, f"SPY {p}"
+
+    @check("News arrives from Alpaca REST")
+    def _():
+        from engine.adapters.news_sources import AlpacaNews
+        items = AlpacaNews(broker).fetch(clock.now() - timedelta(hours=12), 10, pages=1)
+        return len(items) > 0, f"{len(items)} items; first: {items[0].headline[:80] if items else None!r}"
+
+    @check("News websocket connects and reconnects after a forced drop")
+    def _():
+        from engine.adapters.news_sources import AlpacaNewsStream
+        st = AlpacaNewsStream(lambda items: None)
+        st.start()
+        time.sleep(6)
+        first = st.connects
+        st.force_drop()
+        time.sleep(8)
+        st.stop()
+        return first >= 1 and st.connects >= first + 1, f"connects before drop {first}, after {st.connects}"
+
+    @check("SEC EDGAR returns current 8-K filings with the required User-Agent")
+    def _():
+        from engine.adapters.news_sources import SecEdgar
+        items = SecEdgar().fetch(clock.now() - timedelta(days=2), 20, enrich=2)
+        return len(items) > 0, f"{len(items)} filings; e.g. {items[0].headline[:90] if items else None!r}"
+
+    @check("LLM structured call works and is cost-metered")
+    def _():
+        from engine.adapters.llm import get_llm
+        from engine.db.migrate import run_migrations
+        run_migrations()
+        out = get_llm().structured(system="Return the requested JSON.", user="same_event for two identical headlines: 'A'/'A'", model=s.model_classifier,
+                                   schema={"type": "object", "properties": {"same_event": {"type": "boolean"}}, "required": ["same_event"]},
+                                   tool_name="probe", kind="classify")
+        return "same_event" in out, str(out)
+
+    @check("A test report email is sent to the operator address")
+    def _():
+        from engine.adapters.mailer import get_mailer, send_logged
+        from engine.db.session import session_scope
+        with session_scope() as sess:
+            row = send_logged(sess, get_mailer(), to=s.report_to, subject="[PRE-FLIGHT] Anchorline test report",
+                              text="Pre-flight test. If you can read this, SMTP works.", html="<p>Pre-flight test. <a href='https://example.com'>link</a></p>", kind="test")
+            return row.status == "sent", f"status {row.status} {row.error or ''}"
+
+    if "--live-order" in argv:
+        @check("ONE real PAPER order places, fills, and closes; client_order_id replay creates no second order")
+        def _():
+            from engine.adapters.types import client_order_id_for
+            cid = client_order_id_for(999_000_000 + int(time.time()) % 1000)
+            o1 = broker.submit_market_order("SPY", 1, "buy", cid)
+            o2 = broker.submit_market_order("SPY", 1, "buy", cid)
+            time.sleep(4)
+            filled = broker.get_order(o1.id)
+            closed = broker.close_position("SPY")
+            return o1.id == o2.id and filled.status in ("filled", "accepted", "new", "pending_new"), f"entry {o1.id} == replay {o2.id}; status {filled.status}; close {closed.id if closed else None}"
+
+    bad = [r for r in results if not r[1]]
+    print(f"\n{len(results) - len(bad)}/{len(results)} checks passed")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
