@@ -195,7 +195,8 @@ export async function getRuns() {
   return rows.map((r) => ({ id: r.id, job: r.job_name, startedAt: iso(r.started_at)!, durationMs: r.finished_at ? new Date(r.finished_at).getTime() - new Date(r.started_at).getTime() : null, status: r.status, error: r.error }));
 }
 export async function getRiskEvents() {
-  const rows = await q(`SELECT id, ts, type, detail, action_taken FROM risk_events ORDER BY ts DESC LIMIT 60`);
+  const rows = await q(`SELECT id, ts, type, CASE WHEN type='unauthorised_directive' THEN jsonb_build_object('note','sender and subject kept in the database only') ELSE detail::jsonb END AS detail,
+                        action_taken FROM risk_events ORDER BY ts DESC LIMIT 60`);
   return rows.map((r) => ({ id: r.id, ts: iso(r.ts)!, type: r.type, detail: r.detail, action: r.action_taken }));
 }
 export async function getFunnel() {
