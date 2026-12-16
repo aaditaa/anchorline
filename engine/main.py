@@ -130,6 +130,22 @@ def admin_resume() -> dict:
     return {"trading_halted": False, "rules_version": v}
 
 
+_PREFLIGHT_LOCK = threading.Lock()
+
+
+@app.post("/admin/preflight", dependencies=[Depends(require_admin)])
+def admin_preflight(live_order: bool = False) -> dict:
+    """Run the pre-flight checklist against the real keys in this environment. live_order=true also places ONE paper order on SPY."""
+    from engine import preflight
+
+    if not _PREFLIGHT_LOCK.acquire(blocking=False):
+        raise HTTPException(409, "a pre-flight run is already in progress")
+    try:
+        return preflight.run_checks(live_order=live_order)
+    finally:
+        _PREFLIGHT_LOCK.release()
+
+
 @app.post("/admin/run/{job}", dependencies=[Depends(require_admin)])
 def admin_run(job: str) -> dict:
     """Trigger a scheduled job now (pre-flight / recovery). Runs in the background."""

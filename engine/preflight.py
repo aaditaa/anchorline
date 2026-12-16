@@ -29,6 +29,7 @@ def check(name: str):
 
 
 def main(argv: list[str]) -> int:
+    results.clear()
     s = get_settings()
     from engine.core.guards import LiveTradingForbidden, assert_paper
 
@@ -125,6 +126,17 @@ def main(argv: list[str]) -> int:
     bad = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(bad)}/{len(results)} checks passed")
     return 1 if bad else 0
+
+
+def run_checks(live_order: bool = False) -> dict:
+    """Used by POST /admin/preflight so the checks can run inside the deployed environment."""
+    import contextlib
+    import io
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = main(["--live-order"] if live_order else [])
+    return {"passed": code == 0, "checks": [{"name": n, "ok": ok, "detail": d} for n, ok, d in results]}
 
 
 if __name__ == "__main__":
