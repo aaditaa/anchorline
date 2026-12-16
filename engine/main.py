@@ -28,6 +28,9 @@ STATE: dict = {"scheduler": None}
 async def lifespan(app: FastAPI):
     s = get_settings()
     assert_paper(s.alpaca_base_url)  # refuses to boot on a live URL
+    if not s.dry_run and s.sqlalchemy_url.startswith("sqlite"):
+        # a container's disk is wiped on every restart: positions and rules would silently vanish
+        raise RuntimeError("DRY_RUN=false requires a real DATABASE_URL (Postgres); refusing to run on SQLite")
     if s.run_migrations_on_boot:
         from engine.db.migrate import run_migrations
         from engine.db.seed import seed
@@ -67,6 +70,7 @@ def health_payload() -> dict:
         "uptime_seconds": round(time.monotonic() - STARTED_AT, 1),
         "now_utc": clock.now().isoformat(),
         "dry_run": s.dry_run,
+        "db_dialect": "sqlite" if s.sqlalchemy_url.startswith("sqlite") else "postgresql",
         "paper_endpoint": "paper-api" in s.alpaca_base_url.lower(),
         "alpaca_configured": bool(s.alpaca_key_id and s.alpaca_secret_key),
         "llm_configured": s.llm_configured,
